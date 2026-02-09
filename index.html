@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZoomX Pro</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --main-color: #667eea;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            transition: 0.4s;
+        }
+
+        body.dark {
+            background: #0d1117;
+        }
+
+        .container {
+            backdrop-filter: blur(20px);
+            background: rgba(255, 255, 255, 0.08);
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+            width: 90%;
+            max-width: 500px;
+            transition: 0.3s;
+        }
+
+        .container.blur {
+            filter: blur(6px);
+        }
+
+        .logo {
+            text-align: center;
+            font-size: 26px;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+
+        .hero {
+            text-align: center;
+            opacity: 0.8;
+            margin-bottom: 20px;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 12px;
+            border: none;
+            border-radius: 12px;
+            outline: none;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 50px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 8px;
+            transition: 0.3s;
+        }
+
+        .primary {
+            background: var(--main-color);
+            color: white;
+        }
+
+        .primary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+        }
+
+        .secondary {
+            background: white;
+            color: #333;
+        }
+
+        .secondary:hover {
+            background: #ddd;
+        }
+
+        #preview {
+            width: 100%;
+            border-radius: 15px;
+            margin-bottom: 15px;
+        }
+
+        #meet {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        #loader,
+        #waitingRoom {
+            display: none;
+            text-align: center;
+            margin-top: 15px;
+        }
+
+        .topBar {
+            position: fixed;
+            top: 10px;
+            right: 20px;
+            font-size: 14px;
+            z-index: 1000;
+        }
+
+        #splash {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #111;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            z-index: 2000;
+            transition: 1s;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="splash">🚀 ZoomX Pro</div>
+
+    <div class="topBar">
+        ⏱ <span id="timer">00:00</span> |
+        👥 <span id="participants">1</span>
+    </div>
+
+    <div class="container" id="mainContainer">
+        <div class="logo">ZoomX Pro</div>
+        <div class="hero">Free. Secure. Unlimited Meetings.</div>
+
+        <video id="preview" autoplay muted></video>
+
+        <input type="text" id="roomName" placeholder="Room Name">
+        <input type="text" id="displayName" placeholder="Your Name">
+        <input type="password" id="roomPassword" placeholder="Meeting Password (optional)">
+        <input type="color" id="themePicker" onchange="changeTheme()">
+
+        <button class="primary" onclick="startMeeting()">Join Meeting</button>
+        <button class="secondary" onclick="generateRoom()">🎲 Generate Room</button>
+        <button class="secondary" onclick="copyLink()">📎 Copy Invite</button>
+        <button class="secondary" onclick="toggleDark()">🌙 Dark Mode</button>
+        <button class="secondary" onclick="toggleBlur()">🌫 Blur UI</button>
+        <button class="secondary" onclick="startRecording()">🎬 Start Recording</button>
+        <button class="secondary" onclick="stopRecording()">⏹ Stop Recording</button>
+
+        <div id="waitingRoom">🔒 Waiting for host approval...</div>
+        <div id="loader">Joining meeting...</div>
+
+    </div>
+
+    <div id="meet"></div>
+
+    <audio id="joinSound" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3"></audio>
+
+    <script src="https://meet.jit.si/external_api.js"></script>
+
+    <script>
+        let api = null;
+        let seconds = 0;
+        let timerInterval = null;
+        let mediaRecorder;
+        let recordedChunks = [];
+
+        /* Splash */
+        window.addEventListener("load", () => {
+            setTimeout(() => {
+                document.getElementById("splash").style.opacity = "0";
+                setTimeout(() => {
+                    document.getElementById("splash").style.display = "none";
+                }, 1000);
+            }, 1500);
+        });
+
+        /* Camera Preview */
+        navigator.mediaDevices.getUserMedia({ video: true })
+            .then(stream => {
+                document.getElementById("preview").srcObject = stream;
+            }).catch(() => { });
+
+        /* Theme */
+        function changeTheme() {
+            const color = document.getElementById("themePicker").value;
+            document.documentElement.style.setProperty('--main-color', color);
+        }
+
+        /* Dark */
+        function toggleDark() {
+            document.body.classList.toggle("dark");
+        }
+
+        /* Blur */
+        function toggleBlur() {
+            document.getElementById("mainContainer").classList.toggle("blur");
+        }
+
+        /* Random Room */
+        function generateRoom() {
+            const random = Math.random().toString(36).substring(2, 10);
+            document.getElementById("roomName").value = random;
+        }
+
+        /* Copy */
+        function copyLink() {
+            const room = document.getElementById("roomName").value;
+            if (!room) { alert("Enter room first"); return; }
+            navigator.clipboard.writeText("https://meet.jit.si/" + room);
+            alert("Invite copied!");
+        }
+
+        /* Timer */
+        function startTimer() {
+            timerInterval = setInterval(() => {
+                seconds++;
+                let min = Math.floor(seconds / 60);
+                let sec = seconds % 60;
+                document.getElementById("timer").innerText =
+                    (min < 10 ? "0" : "") + min + ":" + (sec < 10 ? "0" : "") + sec;
+            }, 1000);
+        }
+
+        /* Recording */
+        async function startRecording() {
+            const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+            mediaRecorder = new MediaRecorder(stream);
+            mediaRecorder.ondataavailable = e => {
+                if (e.data.size > 0) recordedChunks.push(e.data);
+            };
+            mediaRecorder.onstop = () => {
+                const blob = new Blob(recordedChunks, { type: "video/webm" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "ZoomX-Recording.webm";
+                a.click();
+                recordedChunks = [];
+            };
+            mediaRecorder.start();
+        }
+
+        function stopRecording() {
+            if (mediaRecorder) mediaRecorder.stop();
+        }
+
+        /* Start Meeting */
+        function startMeeting() {
+
+            const room = document.getElementById("roomName").value || "MyMeeting";
+            const name = document.getElementById("displayName").value || "Guest";
+            const password = document.getElementById("roomPassword").value;
+
+            document.getElementById("waitingRoom").style.display = "block";
+
+            setTimeout(() => {
+                document.getElementById("waitingRoom").style.display = "none";
+                document.getElementById("mainContainer").style.display = "none";
+                document.getElementById("loader").style.display = "block";
+                document.getElementById("meet").style.display = "block";
+
+                api = new JitsiMeetExternalAPI("meet.jit.si", {
+                    roomName: room,
+                    width: "100%",
+                    height: "100%",
+                    parentNode: document.querySelector("#meet"),
+                    userInfo: { displayName: name },
+                    configOverwrite: { enableWelcomePage: false },
+                    interfaceConfigOverwrite: { SHOW_JITSI_WATERMARK: false }
+                });
+
+                api.addEventListener("videoConferenceJoined", () => {
+                    document.getElementById("loader").style.display = "none";
+                    document.getElementById("joinSound").play();
+                    startTimer();
+                    if (password) {
+                        api.executeCommand('password', password);
+                    }
+                });
+
+                api.addEventListener("participantJoined", () => {
+                    let count = parseInt(document.getElementById("participants").innerText);
+                    document.getElementById("participants").innerText = count + 1;
+                });
+
+                api.addEventListener("participantLeft", () => {
+                    let count = parseInt(document.getElementById("participants").innerText);
+                    document.getElementById("participants").innerText = count - 1;
+                });
+
+                api.addEventListener("readyToClose", () => {
+                    clearInterval(timerInterval);
+                    location.reload();
+                });
+
+            }, 2000);
+        }
+
+        /* Enter Key */
+        document.addEventListener("keypress", e => {
+            if (e.key === "Enter") startMeeting();
+        });
+    </script>
+
+</body>
+
+</html>
